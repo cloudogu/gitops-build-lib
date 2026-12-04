@@ -6,12 +6,27 @@ on:
 
 permissions:
   contents: write
+  statuses: read
 
 jobs:
   release:
     name: Release pushed tag
     runs-on: ubuntu-latest
     steps:
+      - name: Verify Jenkins build status
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          jenkins_status=$(gh api --paginate \
+              "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/status?per_page=100" \
+              --jq '.statuses[] | select(.context == "continuous-integration/jenkins/branch") | .state')
+
+          if [[ "$jenkins_status" != "success" ]]; then
+            echo "::error::Jenkins build for ${GITHUB_SHA} must be successful before release (status: ${jenkins_status:-missing})."
+            exit 1
+          fi
+
       - name: Create release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
